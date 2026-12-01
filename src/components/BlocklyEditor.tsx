@@ -242,7 +242,7 @@ export const getBlocksJson = (lang: 'it' | 'en', motors?: any[], sensors?: any[]
         }
       ],
       "output": null,
-      "colour": "#228B22",
+      "colour": "#14532D",
       "inputsInline": true,
       "tooltip": isEn ? "Reads the color from the sensor" : "Legge il colore dal sensore",
       "helpUrl": ""
@@ -258,7 +258,7 @@ export const getBlocksJson = (lang: 'it' | 'en', motors?: any[], sensors?: any[]
         }
       ],
       "output": "Number",
-      "colour": "#228B22",
+      "colour": "#14532D",
       "inputsInline": true,
       "tooltip": isEn ? "Reads the distance in cm" : "Legge la distanza in cm",
       "helpUrl": ""
@@ -274,7 +274,7 @@ export const getBlocksJson = (lang: 'it' | 'en', motors?: any[], sensors?: any[]
         }
       ],
       "output": "Number",
-      "colour": "#228B22",
+      "colour": "#14532D",
       "inputsInline": true,
       "tooltip": isEn ? "Reads pressure from the touch/force sensor" : "Legge la pressione del sensore di tocco/forza",
       "helpUrl": ""
@@ -641,7 +641,7 @@ export const getBlocksJson = (lang: 'it' | 'en', motors?: any[], sensors?: any[]
         }
       ],
       "output": "Number",
-      "colour": "#228B22",
+      "colour": "#14532D",
       "inputsInline": true,
       "tooltip": isEn ? "Returns the reflected light intensity (0 to 100) of the color sensor" : "Ritorna l'intensità di luce riflessa (da 0 a 100) del sensore di colore",
       "helpUrl": ""
@@ -1175,7 +1175,7 @@ export const getToolbox = (lang: 'it' | 'en') => {
       {
         "kind": "category",
         "name": isEn ? "Sensors" : "Sensori",
-        "colour": "#228B22",
+        "colour": "#14532D",
         "contents": [
           { "kind": "block", "type": "spike_color_sensor" },
           { "kind": "block", "type": "spike_color_sensor_reflection" },
