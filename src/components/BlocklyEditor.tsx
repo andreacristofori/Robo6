@@ -722,8 +722,16 @@ export const getBlocksJson = (lang: 'it' | 'en', motors?: any[], sensors?: any[]
 Blockly.defineBlocksWithJsonArray(getBlocksJson('it'));
 
 // Define Python generators for custom blocks
+let globalMotorsList: any[] | null = null;
+
 function isMotorInverted(portName: string): boolean {
   try {
+    if (globalMotorsList && Array.isArray(globalMotorsList)) {
+      const config = globalMotorsList.find((m: any) => m.port === portName);
+      if (config) {
+        return !!config.isInverted;
+      }
+    }
     const saved = localStorage.getItem('spike_motors');
     if (saved) {
       const motors = JSON.parse(saved);
@@ -886,6 +894,7 @@ let globalTractionConfig: any = null;
 
 export function updateGlobalTractionConfig(motors: any[]) {
   if (motors && Array.isArray(motors)) {
+    globalMotorsList = motors;
     const traction = motors.filter((m: any) => m.isTraction && m.port);
     const left = traction[0] || motors.find((m: any) => m.port) || { port: 'C', isInverted: true };
     const remaining = motors.filter((m: any) => m.port && m.port !== left.port);
@@ -1704,34 +1713,39 @@ _RIGHT_PORT = port.${config.rightPort}
 _LEFT_INVERTED = ${config.leftInverted ? 'True' : 'False'}
 _RIGHT_INVERTED = ${config.rightInverted ? 'True' : 'False'}
 
-def _drive_pair(steering, velocity):
-    if _paired_successfully and not _LEFT_INVERTED and not _RIGHT_INVERTED:
-        try:
-            motor_pair.move(motor_pair.PAIR_1, steering, velocity=velocity)
-            return
-        except Exception as e:
-            print("Fallback move:", e)
-            pass
-
-    if _paired_successfully and _LEFT_INVERTED and _RIGHT_INVERTED:
-        try:
-            motor_pair.move(motor_pair.PAIR_1, -steering, velocity=-velocity)
-            return
-        except Exception as e:
-            print("Fallback move:", e)
-            pass
-
-    left_vel = velocity
-    right_vel = velocity
-    if steering > 0:
-        right_vel = int(velocity * (50 - steering) / 50)
-    elif steering < 0:
-        left_vel = int(velocity * (50 + steering) / 50)
-        
+def _calc_pair_velocities(steering, velocity):
+    s = max(-100, min(100, int(steering)))
+    left_vel = int(velocity)
+    right_vel = int(velocity)
+    if s > 0:
+        right_vel = int(velocity * (50 - s) / 50)
+    elif s < 0:
+        left_vel = int(velocity * (50 + s) / 50)
     if _LEFT_INVERTED:
         left_vel = -left_vel
     if _RIGHT_INVERTED:
         right_vel = -right_vel
+    return left_vel, right_vel
+
+def _drive_pair(steering, velocity):
+    left_vel, right_vel = _calc_pair_velocities(steering, velocity)
+    if _paired_successfully:
+        if not _LEFT_INVERTED and not _RIGHT_INVERTED:
+            try:
+                motor_pair.move(motor_pair.PAIR_1, steering, velocity=velocity)
+                return
+            except Exception as e:
+                print("Fallback move:", e)
+        else:
+            try:
+                motor_pair.move_tank(motor_pair.PAIR_1, left_vel, right_vel)
+                return
+            except Exception as e:
+                print("Fallback move_tank:", e)
+                try:
+                    motor_pair.unpair(motor_pair.PAIR_1)
+                except:
+                    pass
 
     try: motor.run(_LEFT_PORT, left_vel)
     except Exception as e:
@@ -1743,40 +1757,38 @@ def _drive_pair(steering, velocity):
 async def _drive_pair_for_degrees(degrees, steering, velocity):
     if globals().get('__stop_flag', False):
         raise Exception("Programma Interrotto")
+    if degrees == 0 or velocity == 0:
+        return
 
-    if _paired_successfully and not _LEFT_INVERTED and not _RIGHT_INVERTED:
-        try:
-            try: await motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, steering, velocity=velocity)
-            except: motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, steering, velocity=velocity)
-            if globals().get('__stop_flag', False):
-                raise Exception("Programma Interrotto")
-            return
-        except Exception as e:
-            print("Fallback move_for_degrees:", e)
-            pass
+    if degrees < 0:
+        degrees = abs(degrees)
+        velocity = -velocity
 
-    if _paired_successfully and _LEFT_INVERTED and _RIGHT_INVERTED:
-        try:
-            try: await motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, -steering, velocity=-velocity)
-            except: motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, -steering, velocity=-velocity)
-            if globals().get('__stop_flag', False):
-                raise Exception("Programma Interrotto")
-            return
-        except Exception as e:
-            print("Fallback move_for_degrees:", e)
-            pass
+    left_vel, right_vel = _calc_pair_velocities(steering, velocity)
 
-    left_vel = velocity
-    right_vel = velocity
-    if steering > 0:
-        right_vel = int(velocity * (50 - steering) / 50)
-    elif steering < 0:
-        left_vel = int(velocity * (50 + steering) / 50)
-        
-    if _LEFT_INVERTED:
-        left_vel = -left_vel
-    if _RIGHT_INVERTED:
-        right_vel = -right_vel
+    if _paired_successfully:
+        if not _LEFT_INVERTED and not _RIGHT_INVERTED:
+            try:
+                try: await motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, steering, velocity=velocity)
+                except TypeError: motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, steering, velocity=velocity)
+                if globals().get('__stop_flag', False):
+                    raise Exception("Programma Interrotto")
+                return
+            except Exception as e:
+                print("Fallback move_for_degrees:", e)
+        else:
+            try:
+                try: await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degrees, left_vel, right_vel)
+                except TypeError: motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degrees, left_vel, right_vel)
+                if globals().get('__stop_flag', False):
+                    raise Exception("Programma Interrotto")
+                return
+            except Exception as e:
+                print("Fallback move_tank_for_degrees:", e)
+                try:
+                    motor_pair.unpair(motor_pair.PAIR_1)
+                except:
+                    pass
 
     try: motor.reset_relative_position(_LEFT_PORT, 0)
     except Exception as e:

@@ -1137,6 +1137,7 @@ export default function App() {
     if (savedMotors) {
       try {
         setMotors(JSON.parse(savedMotors));
+        localStorage.setItem('spike_motors', savedMotors);
       } catch (e) {
         console.error("Errore nel parsing dei motori del slot:", e);
       }
@@ -1147,12 +1148,14 @@ export default function App() {
           setMotors(JSON.parse(globalMotors));
         } catch (e) {}
       } else {
-        setMotors([
+        const fallbackMotors = [
           { id: 1, port: 'C', isTraction: true, isInverted: true },
           { id: 2, port: 'D', isTraction: true, isInverted: false },
           { id: 3, port: 'E', isTraction: false, isInverted: false },
           { id: 4, port: '', isTraction: false, isInverted: false },
-        ]);
+        ];
+        setMotors(fallbackMotors);
+        localStorage.setItem('spike_motors', JSON.stringify(fallbackMotors));
       }
     }
 

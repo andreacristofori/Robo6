@@ -999,10 +999,10 @@ export default function VirtualEnvironment({
       s = s.replace(/await\s+custom_sleep\((.*?)\)/g, 'await sleep($1)');
       
       // replace drive pairs (standard & simulator-internal)
-      s = s.replace(/await\s+_drive_pair_for_degrees\((.*?),\s*(.*?),\s*(.*?)\)/g, 'await drivePairForDegrees($1, $2, $3)');
-      s = s.replace(/_drive_pair_for_degrees\((.*?),\s*(.*?),\s*(.*?)\)/g, 'drivePairForDegrees($1, $2, $3)');
-      s = s.replace(/await\s+_drive_pair\((.*?),\s*(.*?)\)/g, 'await drivePair($1, $2)');
-      s = s.replace(/_drive_pair\((.*?),\s*(.*?)\)/g, 'drivePair($1, $2)');
+      s = s.replace(/await\s+_drive_pair_for_degrees\(/g, 'await drivePairForDegrees(');
+      s = s.replace(/_drive_pair_for_degrees\(/g, 'drivePairForDegrees(');
+      s = s.replace(/await\s+_drive_pair\(/g, 'await drivePair(');
+      s = s.replace(/_drive_pair\(/g, 'drivePair(');
       s = s.replace(/_stop_pair\(\)/g, 'stopPair()');
       
       // replace light matrix (standard & simulator-internal)
@@ -1273,17 +1273,39 @@ export default function VirtualEnvironment({
       });
     };
 
+    const getRobotTractionConfig = () => {
+      const traction = (motors || []).filter((m: any) => m.isTraction && m.port);
+      const leftMotor = traction[0] || (motors || []).find((m: any) => m.port) || { port: 'C', isInverted: true };
+      const remaining = (motors || []).filter((m: any) => m.port && m.port !== leftMotor.port);
+      const rightMotor = traction[1] || remaining[0] || { port: 'D', isInverted: false };
+      return {
+        leftPort: String(leftMotor.port || 'C').toUpperCase(),
+        rightPort: String(rightMotor.port || 'D').toUpperCase(),
+        leftInverted: !!leftMotor.isInverted,
+        rightInverted: !!rightMotor.isInverted,
+      };
+    };
+
     const drivePair = (steering: number, velocity: number) => {
       if (execId !== activeExecutionId.current) return;
+      const { leftInverted, rightInverted } = getRobotTractionConfig();
       
       // Handle inverse speeds or steering calculations
+      const clampedSteering = Math.max(-100, Math.min(100, steering));
       let speedL = velocity;
       let speedR = velocity;
       
-      if (steering > 0) {
-        speedR = Math.round(velocity * (50 - steering) / 50);
-      } else if (steering < 0) {
-        speedL = Math.round(velocity * (50 + steering) / 50);
+      if (clampedSteering > 0) {
+        speedR = Math.round(velocity * (50 - clampedSteering) / 50);
+      } else if (clampedSteering < 0) {
+        speedL = Math.round(velocity * (50 + clampedSteering) / 50);
+      }
+
+      if (leftInverted) {
+        speedL = -speedL;
+      }
+      if (rightInverted) {
+        speedR = -speedR;
       }
 
       // Scaling down speed values to match virtual pixels/second (using 800/240 pixels per cm, divided by 10)
@@ -1294,7 +1316,9 @@ export default function VirtualEnvironment({
 
     const drivePairForDegrees = async (degrees: number, steering: number, velocity: number) => {
       if (execId !== activeExecutionId.current) return;
-      drivePair(steering, velocity);
+      if (!degrees || !velocity) return;
+      const effectiveVelocity = degrees < 0 ? -velocity : velocity;
+      drivePair(steering, effectiveVelocity);
       
       // Calculate delay needed based on wheel specifications
       const avgSpeed = Math.abs(velocity) || 1;
@@ -1308,16 +1332,6 @@ export default function VirtualEnvironment({
       if (execId !== activeExecutionId.current) return;
       robotRef.current.leftSpeed = 0;
       robotRef.current.rightSpeed = 0;
-    };
-
-    const getRobotTractionConfig = () => {
-      const traction = (motors || []).filter((m: any) => m.isTraction && m.port);
-      const leftMotor = (motors || []).find((m: any) => m.id === 1) || traction[0] || { port: 'C', isInverted: true };
-      const rightMotor = (motors || []).find((m: any) => m.id === 2) || traction[1] || { port: 'D', isInverted: false };
-      return {
-        leftPort: String(leftMotor.port || 'C').toUpperCase(),
-        rightPort: String(rightMotor.port || 'D').toUpperCase(),
-      };
     };
 
     const runMotor = (port: string, speed: number) => {
@@ -1594,14 +1608,23 @@ export default function VirtualEnvironment({
           stopPair();
         },
         move_tank: (_pairId: any, leftVelocity: any, rightVelocity: any) => {
-          const avg = (leftVelocity + rightVelocity) / 2;
-          const diff = leftVelocity - rightVelocity;
-          drivePair(diff, avg);
+          if (execId !== activeExecutionId.current) return;
+          const K_speed = (((Math.PI * (wheelDiameter || 5.6)) / 6480) * (800 / 240)) / 10;
+          robotRef.current.leftSpeed = leftVelocity * K_speed;
+          robotRef.current.rightSpeed = rightVelocity * K_speed;
         },
         move_tank_for_degrees: async (_pairId: any, degrees: any, leftVelocity: any, rightVelocity: any) => {
-          const avg = (leftVelocity + rightVelocity) / 2;
-          const diff = leftVelocity - rightVelocity;
-          await drivePairForDegrees(degrees, diff, avg);
+          if (execId !== activeExecutionId.current) return;
+          if (!degrees || (!leftVelocity && !rightVelocity)) return;
+          const effLeft = degrees < 0 ? -leftVelocity : leftVelocity;
+          const effRight = degrees < 0 ? -rightVelocity : rightVelocity;
+          const K_speed = (((Math.PI * (wheelDiameter || 5.6)) / 6480) * (800 / 240)) / 10;
+          robotRef.current.leftSpeed = effLeft * K_speed;
+          robotRef.current.rightSpeed = effRight * K_speed;
+          const maxSpeed = Math.max(Math.abs(leftVelocity), Math.abs(rightVelocity)) || 1;
+          const durationMs = (Math.abs(degrees) / maxSpeed) * 3000;
+          await sleep(durationMs);
+          stopPair();
         },
         stop: (_pairId: any) => stopPair()
       };
@@ -1733,8 +1756,8 @@ export default function VirtualEnvironment({
         '_write_light_matrix', '_clear_light_matrix', '_show_image_light_matrix',
         '_write_text', '_clear_matrix', '_show_image', '_play_note', '_beep', '_reset_yaw',
         '_is_any_button_pressed', '_monitor_stop_button',
-        `var _LEFT_PORT = port.A;
-         var _RIGHT_PORT = port.B;
+        `var _LEFT_PORT = port.${getRobotTractionConfig().leftPort};
+         var _RIGHT_PORT = port.${getRobotTractionConfig().rightPort};
          var _paired_successfully = true;
          var __stop_flag = false;
          var _is_running_user_code = true;
