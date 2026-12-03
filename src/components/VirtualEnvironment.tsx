@@ -1308,8 +1308,8 @@ export default function VirtualEnvironment({
         speedR = -speedR;
       }
 
-      // Il motore destro sul robot fisico è montato speculare rispetto al sinistro
-      speedR = -speedR;
+      // Il motore sinistro sul robot fisico è montato speculare rispetto al destro
+      speedL = -speedL;
 
       // Scaling down speed values to match virtual pixels/second (using 800/240 pixels per cm, divided by 10)
       const K_speed = (((Math.PI * (wheelDiameter || 5.6)) / 6480) * (800 / 240)) / 10;
@@ -1346,10 +1346,10 @@ export default function VirtualEnvironment({
       const scaledSpeed = speed * K_speed;
       
       if (p === leftPort) {
-        robotRef.current.leftSpeed = scaledSpeed;
+        robotRef.current.leftSpeed = -scaledSpeed;
         setConsoleLogs(prev => [...prev, `[Motore ${p} (Sinistro)] Avviato (velocità: ${Math.round(speed / 10)}%)`]);
       } else if (p === rightPort) {
-        robotRef.current.rightSpeed = -scaledSpeed;
+        robotRef.current.rightSpeed = scaledSpeed;
         setConsoleLogs(prev => [...prev, `[Motore ${p} (Destro)] Avviato (velocità: ${Math.round(speed / 10)}%)`]);
       } else {
         setConsoleLogs(prev => [...prev, `[Motore ${p} (Ausiliario)] Avviato (velocità: ${Math.round(speed / 10)}%)`]);
@@ -1613,8 +1613,8 @@ export default function VirtualEnvironment({
         move_tank: (_pairId: any, leftVelocity: any, rightVelocity: any) => {
           if (execId !== activeExecutionId.current) return;
           const K_speed = (((Math.PI * (wheelDiameter || 5.6)) / 6480) * (800 / 240)) / 10;
-          robotRef.current.leftSpeed = leftVelocity * K_speed;
-          robotRef.current.rightSpeed = -rightVelocity * K_speed;
+          robotRef.current.leftSpeed = -leftVelocity * K_speed;
+          robotRef.current.rightSpeed = rightVelocity * K_speed;
         },
         move_tank_for_degrees: async (_pairId: any, degrees: any, leftVelocity: any, rightVelocity: any) => {
           if (execId !== activeExecutionId.current) return;
@@ -1622,8 +1622,8 @@ export default function VirtualEnvironment({
           const effLeft = degrees < 0 ? -leftVelocity : leftVelocity;
           const effRight = degrees < 0 ? -rightVelocity : rightVelocity;
           const K_speed = (((Math.PI * (wheelDiameter || 5.6)) / 6480) * (800 / 240)) / 10;
-          robotRef.current.leftSpeed = effLeft * K_speed;
-          robotRef.current.rightSpeed = -effRight * K_speed;
+          robotRef.current.leftSpeed = -effLeft * K_speed;
+          robotRef.current.rightSpeed = effRight * K_speed;
           const maxSpeed = Math.max(Math.abs(leftVelocity), Math.abs(rightVelocity)) || 1;
           const durationMs = (Math.abs(degrees) / maxSpeed) * 3000;
           await sleep(durationMs);
