@@ -1729,30 +1729,20 @@ def _calc_pair_velocities(steering, velocity):
 
 def _drive_pair(steering, velocity):
     left_vel, right_vel = _calc_pair_velocities(steering, velocity)
-    if _paired_successfully:
-        if not _LEFT_INVERTED and not _RIGHT_INVERTED:
-            try:
-                motor_pair.move(motor_pair.PAIR_1, steering, velocity=velocity)
-                return
-            except Exception as e:
-                print("Fallback move:", e)
-        else:
-            try:
-                motor_pair.move_tank(motor_pair.PAIR_1, left_vel, right_vel)
-                return
-            except Exception as e:
-                print("Fallback move_tank:", e)
-                try:
-                    motor_pair.unpair(motor_pair.PAIR_1)
-                except:
-                    pass
-
-    try: motor.run(_LEFT_PORT, left_vel)
-    except Exception as e:
-        print("motor.run error:", e)
-        pass
-    try: motor.run(_RIGHT_PORT, right_vel)
-    except: pass
+    if left_vel == 0:
+        try: motor.stop(_LEFT_PORT)
+        except: pass
+    else:
+        try: motor.run(_LEFT_PORT, left_vel)
+        except Exception as e:
+            print("motor.run error:", e)
+    if right_vel == 0:
+        try: motor.stop(_RIGHT_PORT)
+        except: pass
+    else:
+        try: motor.run(_RIGHT_PORT, right_vel)
+        except Exception as e:
+            print("motor.run error:", e)
 
 async def _drive_pair_for_degrees(degrees, steering, velocity):
     if globals().get('__stop_flag', False):
@@ -1766,43 +1756,27 @@ async def _drive_pair_for_degrees(degrees, steering, velocity):
 
     left_vel, right_vel = _calc_pair_velocities(steering, velocity)
 
-    if _paired_successfully:
-        if not _LEFT_INVERTED and not _RIGHT_INVERTED:
-            try:
-                try: await motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, steering, velocity=velocity)
-                except TypeError: motor_pair.move_for_degrees(motor_pair.PAIR_1, degrees, steering, velocity=velocity)
-                if globals().get('__stop_flag', False):
-                    raise Exception("Programma Interrotto")
-                return
-            except Exception as e:
-                print("Fallback move_for_degrees:", e)
-        else:
-            try:
-                try: await motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degrees, left_vel, right_vel)
-                except TypeError: motor_pair.move_tank_for_degrees(motor_pair.PAIR_1, degrees, left_vel, right_vel)
-                if globals().get('__stop_flag', False):
-                    raise Exception("Programma Interrotto")
-                return
-            except Exception as e:
-                print("Fallback move_tank_for_degrees:", e)
-                try:
-                    motor_pair.unpair(motor_pair.PAIR_1)
-                except:
-                    pass
-
     try: motor.reset_relative_position(_LEFT_PORT, 0)
     except Exception as e:
         print("reset_relative_position error:", e)
-        pass
     try: motor.reset_relative_position(_RIGHT_PORT, 0)
     except: pass
 
-    try: motor.run(_LEFT_PORT, left_vel)
-    except Exception as e:
-        print("motor.run error:", e)
-        pass
-    try: motor.run(_RIGHT_PORT, right_vel)
-    except: pass
+    if left_vel == 0:
+        try: motor.stop(_LEFT_PORT)
+        except: pass
+    else:
+        try: motor.run(_LEFT_PORT, left_vel)
+        except Exception as e:
+            print("motor.run error:", e)
+
+    if right_vel == 0:
+        try: motor.stop(_RIGHT_PORT)
+        except: pass
+    else:
+        try: motor.run(_RIGHT_PORT, right_vel)
+        except Exception as e:
+            print("motor.run error:", e)
 
     target = abs(degrees)
     try:
@@ -1813,16 +1787,16 @@ async def _drive_pair_for_degrees(degrees, steering, velocity):
             pos_left = 0
             pos_right = 0
             has_err = False
-            try: 
+            try:
                 pos_left = abs(motor.relative_position(_LEFT_PORT))
-            except Exception as e:
+            except Exception:
                 has_err = True
-                
-            try: 
+
+            try:
                 pos_right = abs(motor.relative_position(_RIGHT_PORT))
-            except Exception as e: 
+            except Exception:
                 has_err = True
-                
+
             if has_err:
                 err_count += 1
                 if err_count > 5:
@@ -1830,7 +1804,7 @@ async def _drive_pair_for_degrees(degrees, steering, velocity):
                     break
             else:
                 err_count = 0
-                
+
             if pos_left >= target or pos_right >= target:
                 break
             await runloop.sleep_ms(10)
@@ -1844,9 +1818,6 @@ async def _drive_pair_for_degrees(degrees, steering, velocity):
         raise Exception("Programma Interrotto")
 
 def _stop_pair():
-    if _paired_successfully:
-        try: motor_pair.stop(motor_pair.PAIR_1)
-        except: pass
     try: motor.stop(_LEFT_PORT)
     except: pass
     try: motor.stop(_RIGHT_PORT)
@@ -2069,25 +2040,13 @@ async def _monitor_stop_button():
     except:
         pass
 
-# Gestione motori di trazione
+# Gestione motori di trazione (scollega eventuali pair precedenti per usare motor.run con polarità coerente)
+_paired_successfully = False
 try:
     motor_pair.unpair(motor_pair.PAIR_1)
-    utime.sleep_ms(200)
+    utime.sleep_ms(50)
 except:
     pass
-
-_paired_successfully = False
-for _try in range(3):
-    try:
-        motor_pair.pair(motor_pair.PAIR_1, port.${config.leftPort}, port.${config.rightPort})
-        _paired_successfully = True
-        break
-    except Exception as _err:
-        print("[Retry] Accoppiamento fallito (tentativo " + str(_try+1) + "/3):", _err)
-        utime.sleep_ms(300)
-
-if not _paired_successfully:
-    print("[Errore] Impossibile accoppiare i motori sulle porte ${config.leftPort} e ${config.rightPort}. Controlla la connessione dei motori.")
 
 # Robot specs: diameter=${wheelDiameter || 5.6}cm, wheel_distance=${wheelDistance || 11.5}cm
 
